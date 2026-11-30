@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Share2, Sparkles, Tag, Check } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import type { InspirationCardItem } from "@/types/inspiration-types";
 import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
 
@@ -200,19 +199,14 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
 
               {/* Actions Footer */}
               <div className="pt-6 border-t border-[#E8D8BC]/50 flex gap-3 mt-auto">
-                <Link
-                  href="/vendors"
-                  className="flex-1 bg-[#8B263E] text-white py-3.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md flex items-center justify-center"
-                >
-                  View Related Vendors
-                </Link>
                 <button
                   type="button"
                   onClick={handleShare}
                   aria-label="Share inspiration link"
-                  className="w-12 h-12 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-neutral-600 hover:text-[#8B263E] hover:border-[#8B263E] transition-colors cursor-pointer shrink-0"
+                  className="w-full bg-[#8B263E] text-white py-3.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  {copied ? <Check className="w-5 h-5 text-emerald-600" /> : <Share2 className="w-5 h-5" />}
+                  {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Share2 className="w-4 h-4" />}
+                  <span>{copied ? "Link Copied to Clipboard" : "Share Inspiration"}</span>
                 </button>
               </div>
             </div>
@@ -328,12 +322,15 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
               </div>
 
               <div className="flex flex-col gap-3 pt-2 pb-10">
-                <Link
-                  href="/vendors"
-                  className="w-full bg-[#8B263E] text-white py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md text-center"
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="Share inspiration link"
+                  className="w-full bg-[#8B263E] text-white py-3.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  View Related Vendors
-                </Link>
+                  {copied ? <Check className="w-4 h-4 text-emerald-300" /> : <Share2 className="w-4 h-4" />}
+                  <span>{copied ? "Link Copied to Clipboard" : "Share Inspiration"}</span>
+                </button>
               </div>
             </div>
           </motion.div>
