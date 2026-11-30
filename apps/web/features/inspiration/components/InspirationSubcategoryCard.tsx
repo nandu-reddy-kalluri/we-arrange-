@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, Sparkles, Tag } from "lucide-react";
 import { InspirationDetailItem } from "@/types/inspiration-types";
-import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
+import { isPreOptimizedR2Image, cleanInspirationTitle } from "@/services/cms/inspirationAdapter";
 
 interface InspirationSubcategoryCardProps {
   item: InspirationDetailItem;
@@ -62,7 +62,7 @@ export function InspirationSubcategoryCard({ item, index = 0 }: InspirationSubca
             {item.categoryName}
           </h4>
           <h3 className="font-serif text-[18px] font-bold text-neutral-900 leading-snug line-clamp-1 group-hover:text-[#C8A165] transition-colors duration-300 mb-3">
-            {item.title}
+            {cleanInspirationTitle(item.title)}
           </h3>
           
           <p className="text-[13px] text-neutral-500 leading-relaxed line-clamp-2 mb-4 flex-grow">

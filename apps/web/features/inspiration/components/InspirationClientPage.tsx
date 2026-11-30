@@ -71,6 +71,7 @@ export function InspirationClientPage({
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState("all");
+  const [activeTradition, setActiveTradition] = useState("all");
   const [items, setItems] = useState<InspirationCardItem[]>(() => deduplicateById(initialItems));
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
@@ -125,12 +126,16 @@ export function InspirationClientPage({
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const catParam = params.get("category")?.trim().toLowerCase();
+    const traditionParam = params.get("tradition")?.trim();
     const qParam = (params.get("q") || params.get("search"))?.trim();
     const pageParam = Number.parseInt(params.get("page") ?? "", 10);
 
     if (catParam && initialCategories.some((c) => c.routeSlug === catParam || c.dbSlug === catParam)) {
       const matched = initialCategories.find((c) => c.routeSlug === catParam || c.dbSlug === catParam);
       if (matched) setActiveCategory(matched.routeSlug);
+    }
+    if (traditionParam) {
+      setActiveTradition(traditionParam);
     }
     if (qParam) {
       setSearchQuery(qParam);
@@ -146,16 +151,18 @@ export function InspirationClientPage({
     if (typeof window === "undefined" || !didMountRef.current) return;
     const params = new URLSearchParams();
     if (activeCategory !== "all") params.set("category", activeCategory);
+    if (activeTradition !== "all") params.set("tradition", activeTradition);
     if (debouncedQuery) params.set("q", debouncedQuery);
     if (page > 1) params.set("page", String(page));
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [activeCategory, debouncedQuery, page]);
+  }, [activeCategory, activeTradition, debouncedQuery, page]);
 
   const fetchInspirations = useCallback(
     async (opts: {
       category: string;
+      tradition?: string;
       query: string;
       targetPage: number;
     }) => {
@@ -173,6 +180,7 @@ export function InspirationClientPage({
           includeGallery: "true",
         });
         if (opts.category !== "all") params.set("category", opts.category);
+        if (opts.tradition && opts.tradition !== "all") params.set("subTradition", opts.tradition);
         if (opts.query) params.set("q", opts.query);
 
         const res = await fetch(`/api/cms/inspirations?${params.toString()}`, {
@@ -203,7 +211,7 @@ export function InspirationClientPage({
     [pageSize]
   );
 
-  // Refetch when active category, search query, or page changes after initial SSR
+  // Refetch when active category, tradition, search query, or page changes after initial SSR
   useEffect(() => {
     if (!didMountRef.current) {
       didMountRef.current = true;
@@ -213,6 +221,7 @@ export function InspirationClientPage({
     // Fast path: restore initial SSR payload if back to default page 1 unfiltered state
     if (
       activeCategory === "all" &&
+      activeTradition === "all" &&
       debouncedQuery === "" &&
       page === 1 &&
       initialItems.length > 0 &&
@@ -227,11 +236,13 @@ export function InspirationClientPage({
 
     void fetchInspirations({
       category: activeCategory,
+      tradition: activeTradition,
       query: debouncedQuery,
       targetPage: page,
     });
   }, [
     activeCategory,
+    activeTradition,
     debouncedQuery,
     page,
     fetchInspirations,
@@ -243,6 +254,7 @@ export function InspirationClientPage({
 
   const handleCategorySelect = (categoryId: string) => {
     setActiveCategory(categoryId);
+    setActiveTradition("all");
     setPage(1);
   };
 
@@ -253,6 +265,7 @@ export function InspirationClientPage({
 
   const handleResetFilters = () => {
     setActiveCategory("all");
+    setActiveTradition("all");
     setSearchQuery("");
     setDebouncedQuery("");
     setPage(1);
@@ -281,7 +294,8 @@ export function InspirationClientPage({
     [initialCategories, activeCategory]
   );
 
-  const hasActiveFilters = activeCategory !== "all" || debouncedQuery.length > 0;
+  const hasActiveFilters =
+    activeCategory !== "all" || activeTradition !== "all" || debouncedQuery.length > 0;
 
   return (
     <div className="min-h-screen bg-[#FBF9F6] pb-16 relative overflow-x-clip">
@@ -444,7 +458,7 @@ export function InspirationClientPage({
         )}
 
         {/* Section Heading */}
-        <div className="flex flex-col mb-8 pb-4 border-b border-[#E8D8BC]/30">
+        <div className="flex flex-col mb-6 pb-4 border-b border-[#E8D8BC]/30">
           <span className="font-sans text-[10px] font-black uppercase text-[#C8A165] tracking-[0.25em] block mb-2">
             {selectedCategoryMeta
               ? selectedCategoryMeta.eyebrow
@@ -454,6 +468,46 @@ export function InspirationClientPage({
             {selectedCategoryMeta ? selectedCategoryMeta.name : "All Wedding Inspirations"}
           </h2>
         </div>
+
+        {/* Sub-Tradition & Style Quick Filter Chips */}
+        {selectedCategoryMeta && selectedCategoryMeta.subTraditions.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 no-scrollbar">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTradition("all");
+                setPage(1);
+              }}
+              className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                activeTradition === "all"
+                  ? "bg-[#8B263E] text-white shadow-xs"
+                  : "bg-white border border-[#E8D8BC]/60 text-neutral-600 hover:border-[#8B263E] hover:text-[#8B263E]"
+              }`}
+            >
+              All Styles
+            </button>
+            {selectedCategoryMeta.subTraditions.map((trad) => {
+              const isActive = activeTradition === trad;
+              return (
+                <button
+                  key={trad}
+                  type="button"
+                  onClick={() => {
+                    setActiveTradition(isActive ? "all" : trad);
+                    setPage(1);
+                  }}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                    isActive
+                      ? "bg-[#8B263E] text-white shadow-xs"
+                      : "bg-white border border-[#E8D8BC]/60 text-neutral-600 hover:border-[#8B263E] hover:text-[#8B263E]"
+                  }`}
+                >
+                  {trad}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Content States: Error / Loading / Empty / Grid */}
         {errorMessage ? (

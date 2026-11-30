@@ -343,6 +343,89 @@ export function mapDbCategorySummary(row: DbInspirationCategorySummaryRow): Insp
   };
 }
 
+export function cleanInspirationTitle(rawTitle: string): string {
+  if (!rawTitle) return "";
+
+  // 1. Strip scraping source prefixes (e.g. "pinterest: ", "instagram: ", etc.)
+  let cleaned = rawTitle.replace(/^(?:pinterest|instagram|unsplash|source|tumblr|google)\s*[:|-]\s*/i, "").trim();
+
+  // 2. Clean extra spaces and trailing punctuation
+  cleaned = cleaned.replace(/\s+/g, " ").replace(/[-|:]+$/, "").trim();
+
+  // 3. Indian wedding / couture dictionary
+  const termMap: Record<string, string> = {
+    polki: "Polki",
+    kundan: "Kundan",
+    mehendi: "Mehendi",
+    mehndi: "Mehndi",
+    lehenga: "Lehenga",
+    saree: "Saree",
+    sari: "Sari",
+    sherwani: "Sherwani",
+    vaddanam: "Vaddanam",
+    kasu: "Kasu",
+    mala: "Mala",
+    palakka: "Palakka",
+    nagapadam: "Nagapadam",
+    aad: "Aad",
+    borla: "Borla",
+    rakhdi: "Rakhdi",
+    mathapatti: "Mathapatti",
+    maang: "Maang",
+    tikka: "Tikka",
+    nath: "Nath",
+    thushi: "Thushi",
+    choker: "Choker",
+    jhumka: "Jhumka",
+    jhumkas: "Jhumkas",
+    kadas: "Kadas",
+    kada: "Kada",
+    jadau: "Jadau",
+    damini: "Damini",
+    passa: "Passa",
+    jhoomar: "Jhoomar",
+    mangalsutra: "Mangalsutra",
+    mandap: "Mandap",
+    haldi: "Haldi",
+    sangeet: "Sangeet",
+    telugu: "Telugu",
+    tamil: "Tamil",
+    kerala: "Kerala",
+    kannada: "Kannada",
+    hindu: "Hindu",
+    muslim: "Muslim",
+    sikh: "Sikh",
+    punjabi: "Punjabi",
+    marathi: "Marathi",
+    gujarati: "Gujarati",
+    rajasthani: "Rajasthani",
+    bengali: "Bengali",
+    kodava: "Kodava",
+    coorg: "Coorg",
+    kashmiri: "Kashmiri",
+    northeast: "Northeast",
+    christian: "Christian",
+  };
+
+  const minorWords = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "so", "the", "to", "up", "yet", "with"]);
+
+  const words = cleaned.split(" ");
+  const titleCased = words
+    .map((w, index) => {
+      const lower = w.toLowerCase();
+      if (termMap[lower]) {
+        return termMap[lower];
+      }
+      if (index > 0 && index < words.length - 1 && minorWords.has(lower)) {
+        return lower;
+      }
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
+    .join(" ");
+
+  return titleCased || rawTitle;
+}
+
 export function mapDbInspirationToCardItem(row: DbInspirationRecord): InspirationCardItem {
   const dbCategorySlug = row.category?.slug ?? "inspiration";
   const routeSlug = resolveRouteCategorySlug(dbCategorySlug);
@@ -352,14 +435,15 @@ export function mapDbInspirationToCardItem(row: DbInspirationRecord): Inspiratio
   const subTraditionLabel = formatSubTraditionLabel(subTradition);
   const gallery = extractGalleryUrls(row, copy.fallbackHeroImage);
   const imageUrl = row.image_url?.trim() || gallery[0] || copy.fallbackHeroImage;
+  const cleanedTitle = cleanInspirationTitle(row.title);
 
   return {
     id: String(row.inspiration_id),
     inspirationId: row.inspiration_id,
-    title: row.title,
+    title: cleanedTitle,
     description: `${subTraditionLabel} ${categoryName.toLowerCase()} inspiration.`,
     imageUrl,
-    slug: buildInspirationSlug(row.title, row.inspiration_id),
+    slug: buildInspirationSlug(cleanedTitle, row.inspiration_id),
     category: routeSlug,
     categoryName,
     dbCategorySlug,

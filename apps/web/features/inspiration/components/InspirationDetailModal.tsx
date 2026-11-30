@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, Share2, Sparkles, Tag, Check } from "lucide-react";
 import Image from "next/image";
 import type { InspirationCardItem } from "@/types/inspiration-types";
-import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
+import { isPreOptimizedR2Image, cleanInspirationTitle } from "@/services/cms/inspirationAdapter";
 
 interface InspirationDetailModalProps {
   item: InspirationCardItem | null;
@@ -15,6 +15,10 @@ interface InspirationDetailModalProps {
 export function InspirationDetailModal({ item, onClose }: InspirationDetailModalProps) {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+
+  const displayTitle = useMemo(() => {
+    return item ? cleanInspirationTitle(item.title) : "";
+  }, [item]);
 
   const gallery = useMemo(() => {
     if (!item) return [];
@@ -150,7 +154,7 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
             <div className="w-[45%] p-10 flex flex-col overflow-y-auto bg-[#FBF9F6]">
               <div className="flex-grow">
                 <h2 className="font-serif text-3xl font-bold text-neutral-900 leading-tight mb-4">
-                  {item.title}
+                  {displayTitle}
                 </h2>
 
                 <p className="text-sm text-neutral-600 leading-relaxed mb-8">
@@ -279,7 +283,7 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
               </div>
 
               <h2 className="font-serif text-2xl font-bold text-neutral-900 leading-tight">
-                {item.title}
+                {displayTitle}
               </h2>
 
               <p className="text-sm text-neutral-600 leading-relaxed">{item.description}</p>
