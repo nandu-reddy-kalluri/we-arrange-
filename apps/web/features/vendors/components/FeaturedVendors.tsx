@@ -127,35 +127,42 @@ function ToolbarSortSelect({
   const selectedOption = options.find((o) => o.value === value) || options[0];
 
   return (
-    <div ref={containerRef} className="relative z-25">
+    <div ref={containerRef} className={`relative ${isOpen ? "z-50" : "z-20"}`}>
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="px-3 py-1.5 border border-gray-200 bg-white hover:border-[#C5A880] rounded-lg text-[11px] font-bold text-neutral-charcoal flex items-center gap-1 transition-all cursor-pointer select-none"
+        className="px-3.5 py-1.5 border border-gray-200 bg-white hover:border-[#C5A880] rounded-lg text-xs font-bold text-neutral-charcoal flex items-center gap-2 transition-all cursor-pointer select-none shadow-xs"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
       >
         <span>Sort: {selectedOption.label}</span>
-        <ChevronDown className="w-3 h-3 text-gray-400" />
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+        />
       </button>
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -5 }}
-            animate={{ opacity: 1, y: 3 }}
-            exit={{ opacity: 0, y: -5 }}
-            className="absolute right-0 bg-white border border-[#C5A880]/20 rounded-xl shadow-lg overflow-hidden py-1 w-44"
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 4, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 top-full mt-1 bg-white border border-[#C5A880]/30 rounded-xl shadow-[0_12px_32px_rgba(0,0,0,0.14)] overflow-hidden py-1 w-48 z-50"
           >
             {options.map((opt) => (
               <button
                 key={opt.value}
+                type="button"
                 onClick={() => {
                   onChange(opt.value);
                   setIsOpen(false);
                 }}
-                className={`w-full text-left px-3 py-2 text-[10px] font-bold hover:bg-[#FAF9F6] transition-colors flex items-center justify-between cursor-pointer ${
-                  value === opt.value ? "text-[#8B263E] bg-[#FAF9F6]" : "text-neutral-charcoal"
+                className={`w-full text-left px-3.5 py-2.5 text-xs font-semibold hover:bg-[#FAF9F6] transition-colors flex items-center justify-between cursor-pointer ${
+                  value === opt.value ? "text-[#8B263E] bg-[#FAF9F6] font-bold" : "text-neutral-charcoal"
                 }`}
               >
                 <span>{opt.label}</span>
-                {value === opt.value && <Check className="w-3 h-3 text-[#C5A880]" />}
+                {value === opt.value && <Check className="w-3.5 h-3.5 text-[#8B263E]" />}
               </button>
             ))}
           </motion.div>
@@ -309,7 +316,7 @@ export function FeaturedVendors({
       </div>
 
       {/* 3. Lightweight Toolbar - Segmented View Mode & Sort drop */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-2.5 border-t border-b border-gray-100 gap-4">
+      <div className="relative z-30 flex flex-col sm:flex-row justify-between items-start sm:items-center py-2.5 border-t border-b border-gray-100 gap-4">
         
         {/* Simple text info */}
         <div>
