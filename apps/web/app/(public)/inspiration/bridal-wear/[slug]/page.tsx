@@ -1,62 +1,26 @@
 import React from "react";
-import { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { SUBSECTION_ITEMS } from "@/mock-data/inspiration-subsections";
-import { InspirationDetailPageClient } from "@/features/inspiration/components/InspirationDetailPageClient";
+import type { Metadata } from "next";
+import {
+  buildInspirationDetailMetadata,
+  InspirationDetailRouteView,
+} from "@/features/inspiration/components/InspirationDetailRouteView";
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+export const revalidate = 60;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
   const { slug } = await params;
-  const item = SUBSECTION_ITEMS.find(i => i.categorySlug === "bridal-wear" && i.slug === slug);
-  if (!item) return {};
-
-  return {
-    title: `${item.title} - Bridal Wear | YouMarriageWeArrange`,
-    description: item.shortDescription,
-    alternates: {
-      canonical: `https://www.youmarriagewearrange.com/inspiration/bridal-wear/${item.slug}`
-    },
-    openGraph: {
-      title: item.title,
-      description: item.shortDescription,
-      images: [item.heroImage]
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: item.title,
-      description: item.shortDescription
-    }
-  };
+  return buildInspirationDetailMetadata("bridal-wear", slug);
 }
 
-export default async function BridalWearDetailPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function BridalWearDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
   const { slug } = await params;
-  const item = SUBSECTION_ITEMS.find(i => i.categorySlug === "bridal-wear" && i.slug === slug);
-
-  if (!item) {
-    notFound();
-  }
-
-  const relatedItems = SUBSECTION_ITEMS.filter(i => i.categorySlug === "bridal-wear" && i.slug !== item.slug).slice(0, 4);
-
-  const articleJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    "headline": item.title,
-    "description": item.shortDescription,
-    "image": [item.heroImage],
-    "author": {
-      "@type": "Organization",
-      "name": "YouMarriageWeArrange"
-    }
-  };
-
-  return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
-      />
-      <InspirationDetailPageClient item={item} relatedItems={relatedItems} />
-    </>
-  );
+  return <InspirationDetailRouteView routeSlug="bridal-wear" slug={slug} />;
 }

@@ -4,30 +4,44 @@ import React, { useState, useRef, useEffect, useMemo } from "react";
 import { Search, X, Sparkles, ArrowRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+export interface InspirationHeroRecommendation {
+  title: string;
+  category: string;
+  tag: string;
+  query?: string;
+}
+
 interface InspirationHeroProps {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   onOpenChange?: (open: boolean) => void;
+  recommendations?: InspirationHeroRecommendation[];
 }
 
-const INSPIRATION_RECOMMENDATIONS = [
-  { title: "Floral Mandap Decor", category: "Decor", tag: "Trending" },
-  { title: "Wedding Photography & Cinema", category: "Photography", tag: "Popular" },
-  { title: "Pre-Wedding Shoot Ideas", category: "Photography", tag: "Ideas" },
-  { title: "Bridal Lehengas & Couture", category: "Fashion", tag: "Trending" },
-  { title: "Hyderabad Royal Palace Weddings", category: "Venues", tag: "Hyderabad" },
-  { title: "Heritage Forts in Hyderabad", category: "Venues", tag: "Hyderabad" },
-  { title: "Stage & Reception Decor", category: "Decor", tag: "Decor" },
-  { title: "Destination Beach Weddings", category: "Themes", tag: "Destination" },
-  { title: "Mehendi Lounge Setup", category: "Decor", tag: "Mehendi" },
-  { title: "Minimalist Pastel Aesthetics", category: "Themes", tag: "Aesthetics" },
-  { title: "Groom Sherwani & Royal Styling", category: "Fashion", tag: "Fashion" },
-  { title: "Intimate Backyard Weddings", category: "Themes", tag: "Intimate" },
+const DEFAULT_RECOMMENDATIONS: InspirationHeroRecommendation[] = [
+  { title: "Bridal Wear", category: "Category", tag: "Collection", query: "bridal" },
+  { title: "Wedding Decor", category: "Category", tag: "Collection", query: "decor" },
+  { title: "Wedding Jewellery", category: "Category", tag: "Collection", query: "jewellery" },
+  { title: "Wedding Photography", category: "Category", tag: "Collection", query: "photography" },
+  { title: "Wedding Mehendi", category: "Category", tag: "Collection", query: "mehendi" },
+  { title: "Telugu Tradition", category: "Tradition", tag: "Style", query: "telugu" },
+  { title: "North Indian & Punjabi", category: "Tradition", tag: "Style", query: "punjabi" },
+  { title: "Tamil Tradition", category: "Tradition", tag: "Style", query: "tamil" },
 ];
 
-export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: InspirationHeroProps) {
+export function InspirationHero({
+  searchQuery,
+  setSearchQuery,
+  onOpenChange,
+  recommendations,
+}: InspirationHeroProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const items = useMemo(
+    () => (recommendations && recommendations.length > 0 ? recommendations : DEFAULT_RECOMMENDATIONS),
+    [recommendations]
+  );
 
   useEffect(() => {
     onOpenChange?.(isOpen);
@@ -58,14 +72,14 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
   // Smart letter-based search matching
   const filteredRecommendations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return INSPIRATION_RECOMMENDATIONS;
-    return INSPIRATION_RECOMMENDATIONS.filter(
+    if (!q) return items;
+    return items.filter(
       (item) =>
         item.title.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
         item.tag.toLowerCase().includes(q)
     );
-  }, [searchQuery]);
+  }, [items, searchQuery]);
 
   return (
     <section className="relative pt-24 pb-8 md:pt-40 md:pb-24 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center flex flex-col items-center overflow-visible">
@@ -114,7 +128,7 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: 0.6, ease: [0.16, 1, 0.3, 1] }}
       >
-        Discover ideas, themes, venues, décor, fashion and planning guides for your perfect celebration.
+        Discover curated wedding ideas across bridal wear, decor, jewellery, mehendi, hairstyles, makeup, photography, and real weddings.
       </motion.p>
 
       {/* Premium Search Bar with Recommendations */}
@@ -137,7 +151,10 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
               setSearchQuery(e.target.value);
               setIsOpen(true);
             }}
-            placeholder="Search Ideas (e.g. photo, dec, hy)..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter") setIsOpen(false);
+            }}
+            placeholder="Search inspirations (e.g. lehenga, mandap, telugu)..."
             className="w-full pl-3 pr-2 py-3 bg-transparent text-[15px] text-neutral-800 placeholder-neutral-400 outline-none font-medium"
           />
           {searchQuery && (
@@ -173,7 +190,7 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
               <div className="px-3 py-1.5 border-b border-neutral-100 mb-1.5 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[#C8A165] flex items-center gap-1.5">
                   <Sparkles className="w-3 h-3 text-[#C8A165]" />
-                  {searchQuery.trim() ? "Matching Ideas" : "Curated Recommendations"}
+                  {searchQuery.trim() ? "Matching Suggestions" : "Explore Popular Searches"}
                 </span>
                 {searchQuery && (
                   <button
@@ -192,7 +209,7 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
                     key={`${item.title}-${idx}`}
                     type="button"
                     onClick={() => {
-                      setSearchQuery(item.title);
+                      setSearchQuery(item.query ?? item.title);
                       setIsOpen(false);
                     }}
                     className="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl font-medium text-neutral-800 hover:bg-[#FAF5ED] hover:text-[#8B263E] transition-all text-left group"
@@ -215,14 +232,14 @@ export function InspirationHero({ searchQuery, setSearchQuery, onOpenChange }: I
                 {filteredRecommendations.length === 0 && (
                   <div className="text-center py-6 px-3">
                     <p className="text-xs text-neutral-500 font-medium">
-                      No matching inspiration found for &quot;{searchQuery}&quot;
+                      Press Search to find all inspirations matching &quot;{searchQuery}&quot;
                     </p>
                     <button
                       type="button"
-                      onClick={() => setSearchQuery("")}
+                      onClick={() => setIsOpen(false)}
                       className="mt-2 text-xs text-[#8B263E] font-bold hover:underline"
                     >
-                      Show all recommendations
+                      Search &quot;{searchQuery}&quot;
                     </button>
                   </div>
                 )}

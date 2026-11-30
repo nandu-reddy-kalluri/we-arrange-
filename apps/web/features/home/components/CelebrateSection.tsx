@@ -279,7 +279,6 @@ export function CelebrateSection({ venues = [], vendors = [] }: CelebrateSection
               transition={{ delay: 0.8, duration: 0.8 }}
               className="mt-4 flex items-center gap-2 text-[10px] font-sans font-bold uppercase tracking-[0.25em] text-[#C89B3C]/90 bg-white/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-[#E8C875]/40 shadow-sm"
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-[#C89B3C] animate-ping" />
               <span>Swipe left to pass • Swipe right to shortlist</span>
             </motion.div>
 

@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight, Sparkles, Tag } from "lucide-react";
 import { InspirationDetailItem } from "@/types/inspiration-types";
+import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
 
 interface InspirationSubcategoryCardProps {
   item: InspirationDetailItem;
@@ -27,6 +28,7 @@ export function InspirationSubcategoryCard({ item, index = 0 }: InspirationSubca
             src={item.heroImage}
             alt={item.title}
             fill
+            unoptimized={isPreOptimizedR2Image(item.heroImage)}
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 20vw"
             className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.05]"
             loading="lazy"
@@ -34,13 +36,6 @@ export function InspirationSubcategoryCard({ item, index = 0 }: InspirationSubca
           
           {/* Soft vignette overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-70 group-hover:opacity-50 transition-opacity duration-300" />
-          
-          {/* Subcategory Tag */}
-          <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-sm">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#8B6B35]">
-              {item.subCategory}
-            </span>
-          </div>
           
           {/* Budget / Creator Badge on Image Bottom */}
           {(item.budgetRange || item.designerOrVendor) && (

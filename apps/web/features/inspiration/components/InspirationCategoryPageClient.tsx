@@ -3,57 +3,24 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ChevronRight, Search, ArrowRight, RefreshCcw, Sparkles, X } from "lucide-react";
-import { InspirationSubsectionConfig, InspirationDetailItem } from "@/types/inspiration-types";
+import { ChevronRight, Search, ArrowRight, Sparkles, X, AlertCircle } from "lucide-react";
+import {
+  InspirationSubsectionConfig,
+  InspirationDetailItem,
+  InspirationOtherCategoryLink,
+} from "@/types/inspiration-types";
+import { InspirationPagination } from "./InspirationPagination";
 import { InspirationSubcategoryCard } from "./InspirationSubcategoryCard";
-import { InspirationSkeletonLoader } from "./InspirationSkeletonLoader";
+import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
 import { layout, typography } from "@/styles";
-import { motion, AnimatePresence, useInView, animate } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 
 
 interface InspirationCategoryPageClientProps {
   config: InspirationSubsectionConfig;
   items: InspirationDetailItem[];
-}
-
-const ALL_OTHER_SUBSECTIONS = [
-  { title: "Bridal Wear", link: "/inspiration/bridal-wear", img: "/images/editorial/insp_bridal.png" },
-  { title: "Groom Wear", link: "/inspiration/groom-wear", img: "/images/editorial/insp_groom.png" },
-  { title: "Wedding Decor", link: "/inspiration/decor", img: "/images/editorial/vendor_decoration.png" },
-  { title: "Wedding Themes", link: "/inspiration/wedding-themes", img: "/images/editorial/royal_wedding.png" },
-  { title: "Color Palettes", link: "/inspiration/color-palettes", img: "/images/editorial/minimal_wedding.png" },
-  { title: "Invitations", link: "/inspiration/invitations", img: "/images/editorial/insp_invitation.png" },
-  { title: "Jewellery", link: "/inspiration/jewellery", img: "/images/editorial/insp_jewelry.png" },
-  { title: "Makeup Trends", link: "/inspiration/makeup", img: "/images/editorial/vendor_makeup.png" },
-  { title: "Hairstyles", link: "/inspiration/hairstyles", img: "/images/editorial/insp_bridal.png" },
-  { title: "Mehendi Designs", link: "/inspiration/mehendi", img: "/images/editorial/vendor_makeup.png" },
-  { title: "Photography", link: "/inspiration/photography", img: "/images/editorial/vendor_photography.png" },
-];
-
-function StatCounter({ value, label }: { value: number; label: string }) {
-  const [count, setCount] = useState(0);
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-50px" });
-
-  useEffect(() => {
-    if (isInView) {
-      const controls = animate(0, value, {
-        duration: 1,
-        ease: "easeOut",
-        onUpdate(v) {
-          setCount(Math.floor(v));
-        }
-      });
-      return () => controls.stop();
-    }
-  }, [isInView, value]);
-
-  return (
-    <div ref={ref} className="bg-white rounded-2xl border border-[#E8D8BC]/30 p-5 text-center shadow-[0_4px_20px_rgba(0,0,0,0.02)] transition-transform duration-300">
-      <div className="font-serif text-3xl font-bold text-[#C8A165] mb-1">{count}+</div>
-      <div className="text-xs font-bold uppercase tracking-widest text-neutral-600">{label}</div>
-    </div>
-  );
+  otherCategories?: InspirationOtherCategoryLink[];
+  error?: string | null;
 }
 
 const fadeUpVariant = {
@@ -61,13 +28,20 @@ const fadeUpVariant = {
   visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: "easeOut" } }
 };
 
-export function InspirationCategoryPageClient({ config, items }: InspirationCategoryPageClientProps) {
+const PAGE_SIZE = 15;
+
+export function InspirationCategoryPageClient({
+  config,
+  items,
+  otherCategories = [],
+  error = null,
+}: InspirationCategoryPageClientProps) {
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(8);
-  const [isLoading, setIsLoading] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const gridSectionRef = useRef<HTMLElement>(null);
 
   // URL param init on mount
   useEffect(() => {
@@ -165,26 +139,26 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
     });
   }, [items, activeCategory, searchQuery]);
 
-  const visibleItems = filteredItems.slice(0, visibleCount);
-  const hasMore = visibleCount < filteredItems.length;
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const visibleItems = filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  const handleLoadMore = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setVisibleCount(prev => prev + 4);
-      setIsLoading(false);
-    }, 250);
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage < 1 || nextPage > totalPages || nextPage === safePage) return;
+    setCurrentPage(nextPage);
+    if (gridSectionRef.current) {
+      const top = gridSectionRef.current.getBoundingClientRect().top + window.scrollY - 140;
+      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }
   };
 
   const handleReset = () => {
     setActiveCategory("All");
     setSearchQuery("");
-    setVisibleCount(8);
+    setCurrentPage(1);
   };
 
-  const otherSubsections = useMemo(() => {
-    return ALL_OTHER_SUBSECTIONS.filter(s => !s.link.endsWith(config.slug)).slice(0, 6);
-  }, [config.slug]);
+  const otherSubsections = otherCategories;
 
   useEffect(() => {
     document.documentElement.style.scrollBehavior = 'smooth';
@@ -246,50 +220,15 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
         </motion.div>
       </section>
 
-      {/* Statistics */}
-      {config.stats && config.stats.length > 0 && (
-        <motion.section 
-          initial="hidden"
-          whileInView="visible"
-          viewport={{ once: true, margin: "-50px" }}
-          variants={fadeUpVariant}
-          className={`relative z-10 ${layout.maxWidth} px-4 sm:px-6 mb-12`}
-        >
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-            {config.stats.map((st, i) => (
-              <StatCounter key={i} value={st.value} label={st.label} />
-            ))}
-          </div>
-        </motion.section>
-      )}
-
-      {/* Search & Filters */}
+      {/* Search (only when collection has records) */}
+      {items.length > 0 && (
       <motion.section 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
         className={`relative ${isSearchOpen ? "z-40" : "z-10"} ${layout.maxWidth} px-4 sm:px-6 mb-10`}
       >
-        <div className="flex flex-col lg:flex-row gap-6 items-center justify-between bg-white rounded-3xl border border-[#E8D8BC]/30 p-2 shadow-sm transition-all overflow-visible">
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto w-full lg:w-auto pb-2 lg:pb-0 scrollbar-hide px-2" role="tablist" aria-label="Category filters">
-            {config.categories.map(cat => (
-              <button
-                key={cat}
-                role="tab"
-                aria-selected={activeCategory === cat}
-                onClick={() => { setActiveCategory(cat); setVisibleCount(8); }}
-                className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#C8A165] ${
-                  activeCategory === cat
-                    ? "bg-[#8B263E] text-white shadow-md"
-                    : "bg-transparent text-neutral-600 hover:bg-[#FAF7F2] hover:text-neutral-900"
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
+        <div className="flex flex-col lg:flex-row gap-6 items-center justify-end bg-white rounded-3xl border border-[#E8D8BC]/30 p-2 shadow-sm transition-all overflow-visible">
           {/* Search Input with Recommendation Popover */}
           <div ref={searchContainerRef} className="relative w-full lg:w-[350px] shrink-0 px-2 lg:pr-2 lg:pl-0 pb-2 lg:pb-0">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
@@ -301,7 +240,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
               onClick={() => setIsSearchOpen(true)}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                setVisibleCount(8);
+                setCurrentPage(1);
                 setIsSearchOpen(true);
               }}
               className="w-full pl-11 pr-10 py-2.5 bg-[#FBF9F6] border border-transparent rounded-full text-sm transition-all duration-300 hover:shadow-md focus:outline-none focus:border-[#C8A165]/50 focus:ring-2 focus:ring-[#C8A165]/30 focus:shadow-[0_0_15px_rgba(200,161,101,0.2)] placeholder:text-neutral-400"
@@ -312,7 +251,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
-                  setVisibleCount(8);
+                  setCurrentPage(1);
                 }}
                 className="absolute right-5 top-1/2 -translate-y-1/2 p-1 text-neutral-400 hover:text-neutral-600 transition-colors focus:outline-none focus:ring-2 focus:ring-[#C8A165] rounded-full"
                 aria-label="Clear search query"
@@ -354,7 +293,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
                         type="button"
                         onClick={() => {
                           setSearchQuery(item.title);
-                          setVisibleCount(8);
+                          setCurrentPage(1);
                           setIsSearchOpen(false);
                         }}
                         className="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl font-medium text-neutral-800 hover:bg-[#FAF5ED] hover:text-[#8B263E] transition-all text-left group"
@@ -387,6 +326,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
           </div>
         </div>
       </motion.section>
+      )}
 
       {/* Featured Item Banner */}
       <AnimatePresence>
@@ -404,6 +344,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
                 alt={featuredItem.title}
                 fill
                 priority
+                unoptimized={isPreOptimizedR2Image(featuredItem.heroImage)}
                 sizes="(max-width: 768px) 100vw, 1200px"
                 quality={85}
                 className="object-cover opacity-80 transition-transform duration-1000 group-hover:scale-105"
@@ -419,7 +360,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
 
               <div className="absolute bottom-0 left-0 w-full p-6 md:p-10 text-white flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div className="max-w-2xl">
-                  <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[#C8A165] mb-2">{featuredItem.subCategory}</h3>
+                  <h3 className="text-xs font-black uppercase tracking-[0.2em] text-[#C8A165] mb-2">{featuredItem.categoryName}</h3>
                   <h2 className="font-serif text-3xl md:text-4xl font-bold mb-3 group-hover:text-[#E8D8BC] transition-colors">{featuredItem.title}</h2>
                   <p className="text-white/80 line-clamp-2 md:text-lg">{featuredItem.shortDescription}</p>
                 </div>
@@ -435,11 +376,11 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
       </AnimatePresence>
 
       {/* Grid */}
-      <section className={`relative z-10 ${layout.maxWidth} px-4 sm:px-6 mb-16 flex-grow`}>
+      <section ref={gridSectionRef} className={`relative z-10 ${layout.maxWidth} px-4 sm:px-6 mb-16 flex-grow`}>
         <AnimatePresence mode="wait">
           {visibleItems.length > 0 ? (
             <motion.div
-              key="grid"
+              key={`grid-page-${safePage}`}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -452,50 +393,62 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
                   ))}
                 </AnimatePresence>
               </div>
-              
-              {isLoading && (
-                <div className="mt-6">
-                  <InspirationSkeletonLoader count={4} />
-                </div>
-              )}
 
-              {hasMore && !isLoading && (
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="mt-12 text-center"
-                >
-                  <button 
-                    onClick={handleLoadMore}
-                    className="inline-flex items-center gap-2 px-8 py-3.5 bg-white border border-[#E8D8BC] text-neutral-900 rounded-full text-sm font-bold shadow-sm hover:bg-[#FAF7F2] hover:border-[#C8A165] hover:shadow-md transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#C8A165]"
-                  >
-                    <RefreshCcw className="w-4 h-4" />
-                    Load More Inspirations
-                  </button>
-                </motion.div>
-              )}
+              <InspirationPagination
+                page={safePage}
+                totalPages={totalPages}
+                onPageChange={handlePageChange}
+                ariaLabel={`${config.title} pagination`}
+              />
             </motion.div>
           ) : (
-            /* Empty State */
+            /* Empty / Error State */
             <motion.div 
               key="empty"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
               transition={{ duration: 0.3 }}
-              className="py-20 text-center bg-white rounded-3xl border border-[#E8D8BC]/30 shadow-sm"
+              className="py-20 px-4 text-center bg-white rounded-3xl border border-[#E8D8BC]/30 shadow-sm"
             >
               <div className="w-20 h-20 bg-[#FAF7F2] rounded-full flex items-center justify-center mx-auto mb-6">
-                <Search className="w-8 h-8 text-[#C8A165]" />
+                {error ? (
+                  <AlertCircle className="w-8 h-8 text-[#8B263E]" />
+                ) : (
+                  <Search className="w-8 h-8 text-[#C8A165]" />
+                )}
               </div>
-              <h3 className="font-serif text-2xl font-bold text-neutral-900 mb-3">No matching items found</h3>
-              <p className="text-neutral-500 mb-8 max-w-sm mx-auto">Try clearing your search query or selecting a different category tab.</p>
-              <button 
-                onClick={handleReset}
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#8B263E] text-white rounded-full text-sm font-bold hover:bg-[#6e1c2f] transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#8B263E]"
-              >
-                Reset Filters
-              </button>
+              <h3 className="font-serif text-2xl font-bold text-neutral-900 mb-3">
+                {error
+                  ? "Unable to load this collection"
+                  : items.length === 0
+                    ? `No ${config.title} published yet`
+                    : "No matching items found"}
+              </h3>
+              <p className="text-neutral-500 mb-8 max-w-md mx-auto">
+                {error
+                  ? error
+                  : items.length === 0
+                    ? "This inspiration collection does not have any published records yet. Explore our live collections below."
+                    : "Try clearing your search query or selecting a different tradition tab."}
+              </p>
+              {items.length > 0 ? (
+                <button 
+                  type="button"
+                  onClick={handleReset}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#8B263E] text-white rounded-full text-sm font-bold hover:bg-[#6e1c2f] transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#8B263E]"
+                >
+                  Reset Filters
+                </button>
+              ) : (
+                <Link
+                  href="/inspiration"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#8B263E] text-white rounded-full text-sm font-bold hover:bg-[#6e1c2f] transition-all"
+                >
+                  Browse All Inspirations
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -525,6 +478,7 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
                   src={item.img}
                   alt={item.title}
                   fill
+                  unoptimized={isPreOptimizedR2Image(item.img)}
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 16vw"
                   quality={75}
                   className="object-cover group-hover:scale-110 transition-transform duration-700"
@@ -538,26 +492,6 @@ export function InspirationCategoryPageClient({ config, items }: InspirationCate
           </div>
         </motion.section>
       )}
-
-      {/* Newsletter CTA */}
-      <motion.section 
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, margin: "-50px" }}
-        variants={fadeUpVariant}
-        className={`relative z-10 ${layout.maxWidth} px-4 sm:px-6 mb-8 md:mb-12`}
-      >
-        <div className="bg-[#8B263E] rounded-3xl p-8 md:p-12 text-center text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full blur-3xl" />
-          <h2 className="font-serif text-3xl font-bold mb-4 relative z-10">Get Curated {config.title} Ideas</h2>
-          <p className="text-white/80 max-w-lg mx-auto mb-8 relative z-10">Subscribe for curated collections, expert styling tips, and top vendor contacts straight to your inbox.</p>
-          <form className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto relative z-10" onSubmit={(e) => e.preventDefault()}>
-            <input type="email" placeholder="Your email address" className="flex-grow px-5 py-3 rounded-full text-neutral-900 focus:outline-none focus:ring-2 focus:ring-[#C8A165]" required />
-            <button type="submit" className="px-8 py-3 bg-[#C8A165] hover:bg-[#b08b53] text-white font-bold rounded-full transition-colors whitespace-nowrap">Subscribe</button>
-          </form>
-        </div>
-      </motion.section>
-
 
     </div>
   );

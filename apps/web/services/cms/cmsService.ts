@@ -1,12 +1,29 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, mapDatabaseError } from "@we-arrange/database/errors";
-import { buildPaginationMeta, normalizePagination, slugify } from "@we-arrange/database/repository";
+import {
+  buildPaginationMeta,
+  normalizePagination,
+  sanitizePostgrestFilterTerm,
+  slugify,
+} from "@we-arrange/database/repository";
 import type { Database, Json } from "@we-arrange/database/types";
+import {
+  type DbInspirationCategoryRow,
+  type DbInspirationCategorySummaryRow,
+  type DbInspirationGalleryRow,
+  type DbInspirationRecord,
+  extractInspirationIdFromSlug,
+  findMatchingSubTraditionKeys,
+  resolveDbCategorySlug,
+  resolveRouteCategorySlug,
+  resolveSubTraditionQueryValue,
+} from "./inspirationAdapter";
 
 export const CMS_PUBLIC_RESOURCES = [
   "pages",
   "blogs",
   "inspirations",
+  "inspiration-categories",
   "real-weddings",
   "faqs",
   "testimonials",
@@ -18,10 +35,248 @@ export const CMS_PUBLIC_RESOURCES = [
 
 export type CmsPublicResource = (typeof CMS_PUBLIC_RESOURCES)[number];
 
+export interface PublicCmsListOptions {
+  page?: number;
+  limit?: number;
+  slug?: string;
+  category?: string;
+  categoryId?: number;
+  subTradition?: string;
+  q?: string;
+  includeGallery?: boolean;
+}
+
+const ACTIVE_INSPIRATION_STATUSES = ["Active", "Published"] as const;
+const INSPIRATION_SELECT_COLUMNS =
+  "inspiration_id, category_id, title, description, image_url, video_url, status, created_at, updated_at";
+const GALLERY_SELECT_COLUMNS =
+  "gallery_id, inspiration_id, media_type, media_url, is_cover, sort_order";
+
+async function fetchActiveInspirationCategories(
+  supabase: SupabaseClient<Database>
+): Promise<DbInspirationCategoryRow[]> {
+  const { data, error } = await supabase
+    .from("inspiration_categories")
+    .select("category_id, category_name, slug, sort_order, status")
+    .in("status", [...ACTIVE_INSPIRATION_STATUSES])
+    .order("sort_order", { ascending: true })
+    .order("category_id", { ascending: true });
+  if (error) throw mapDatabaseError(error, "Failed to load inspiration categories.");
+  return (data ?? []) as DbInspirationCategoryRow[];
+}
+
+async function fetchInspirationGalleryByIds(
+  supabase: SupabaseClient<Database>,
+  inspirationIds: number[]
+): Promise<Map<number, DbInspirationGalleryRow[]>> {
+  const map = new Map<number, DbInspirationGalleryRow[]>();
+  if (inspirationIds.length === 0) return map;
+
+  const { data, error } = await supabase
+    .from("inspiration_gallery")
+    .select(GALLERY_SELECT_COLUMNS)
+    .in("inspiration_id", inspirationIds)
+    .order("is_cover", { ascending: false })
+    .order("sort_order", { ascending: true })
+    .order("gallery_id", { ascending: true });
+  if (error) throw mapDatabaseError(error, "Failed to load inspiration gallery.");
+
+  for (const row of (data ?? []) as DbInspirationGalleryRow[]) {
+    const existing = map.get(row.inspiration_id);
+    if (existing) existing.push(row);
+    else map.set(row.inspiration_id, [row]);
+  }
+  return map;
+}
+
+export async function listPublicInspirationCategories(
+  supabase: SupabaseClient<Database>
+): Promise<DbInspirationCategorySummaryRow[]> {
+  const categories = await fetchActiveInspirationCategories(supabase);
+  if (categories.length === 0) return [];
+
+  const counts = new Map<number, number>();
+  const coverImages = new Map<number, string>();
+  const subTraditionSets = new Map<number, Set<string>>();
+
+  const chunkSize = 1000;
+  let offset = 0;
+  // Paginate lightweight projection so counts remain exact even if inspirations exceed 1,000 rows.
+  while (true) {
+    const { data, error } = await supabase
+      .from("inspirations")
+      .select("inspiration_id, category_id, description, image_url")
+      .in("status", [...ACTIVE_INSPIRATION_STATUSES])
+      .order("inspiration_id", { ascending: true })
+      .range(offset, offset + chunkSize - 1);
+    if (error) throw mapDatabaseError(error, "Failed to aggregate inspiration categories.");
+
+    const rows = data ?? [];
+    for (const row of rows) {
+      if (row.category_id == null) continue;
+      counts.set(row.category_id, (counts.get(row.category_id) ?? 0) + 1);
+      if (!coverImages.has(row.category_id) && row.image_url?.trim()) {
+        coverImages.set(row.category_id, row.image_url.trim());
+      }
+      const sub = row.description?.trim().toLowerCase();
+      if (sub) {
+        let set = subTraditionSets.get(row.category_id);
+        if (!set) {
+          set = new Set<string>();
+          subTraditionSets.set(row.category_id, set);
+        }
+        set.add(sub);
+      }
+    }
+
+    if (rows.length < chunkSize) break;
+    offset += chunkSize;
+  }
+
+  return categories.map((cat) => ({
+    ...cat,
+    count: counts.get(cat.category_id) ?? 0,
+    cover_image: coverImages.get(cat.category_id) ?? null,
+    sub_traditions: Array.from(subTraditionSets.get(cat.category_id) ?? []).sort(),
+  }));
+}
+
+export async function listPublicInspirationsForCategory(
+  supabase: SupabaseClient<Database>,
+  routeOrDbSlug: string
+): Promise<{ category: DbInspirationCategoryRow | null; items: DbInspirationRecord[] }> {
+  const categories = await fetchActiveInspirationCategories(supabase);
+  const targetDbSlug = resolveDbCategorySlug(routeOrDbSlug);
+  const matched =
+    categories.find(
+      (cat) =>
+        cat.slug.toLowerCase() === targetDbSlug ||
+        resolveRouteCategorySlug(cat.slug) === routeOrDbSlug.trim().toLowerCase()
+    ) ?? null;
+
+  if (!matched) {
+    return { category: null, items: [] };
+  }
+
+  const allRows: DbInspirationRecord[] = [];
+  const chunkSize = 1000;
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("inspirations")
+      .select(INSPIRATION_SELECT_COLUMNS)
+      .in("status", [...ACTIVE_INSPIRATION_STATUSES])
+      .eq("category_id", matched.category_id)
+      .order("inspiration_id", { ascending: true })
+      .range(offset, offset + chunkSize - 1);
+    if (error) throw mapDatabaseError(error, "Failed to load category inspirations.");
+
+    const rows = (data ?? []) as DbInspirationRecord[];
+    allRows.push(...rows);
+    if (rows.length < chunkSize) break;
+    offset += chunkSize;
+  }
+
+  const galleryMap = await fetchInspirationGalleryByIds(
+    supabase,
+    allRows.map((r) => r.inspiration_id)
+  );
+
+  const items: DbInspirationRecord[] = allRows.map((row) => ({
+    ...row,
+    category: {
+      category_id: matched.category_id,
+      category_name: matched.category_name,
+      slug: matched.slug,
+    },
+    gallery: galleryMap.get(row.inspiration_id) ?? [],
+  }));
+
+  return { category: matched, items };
+}
+
+export async function getPublicInspirationByIdOrSlug(
+  supabase: SupabaseClient<Database>,
+  slugOrId: string,
+  expectedRouteOrDbSlug?: string
+): Promise<{ item: DbInspirationRecord; related: DbInspirationRecord[] } | null> {
+  const inspirationId = extractInspirationIdFromSlug(slugOrId);
+  if (!inspirationId) return null;
+
+  const { data: row, error } = await supabase
+    .from("inspirations")
+    .select(INSPIRATION_SELECT_COLUMNS)
+    .eq("inspiration_id", inspirationId)
+    .in("status", [...ACTIVE_INSPIRATION_STATUSES])
+    .maybeSingle();
+  if (error) throw mapDatabaseError(error, "Failed to load inspiration detail.");
+  if (!row) return null;
+
+  const categories = await fetchActiveInspirationCategories(supabase);
+  const category =
+    categories.find((cat) => cat.category_id === row.category_id) ?? null;
+
+  if (expectedRouteOrDbSlug && category) {
+    const expectedDb = resolveDbCategorySlug(expectedRouteOrDbSlug);
+    if (
+      category.slug.toLowerCase() !== expectedDb &&
+      resolveRouteCategorySlug(category.slug) !== expectedRouteOrDbSlug.trim().toLowerCase()
+    ) {
+      return null;
+    }
+  }
+
+  const [galleryMap, relatedRes] = await Promise.all([
+    fetchInspirationGalleryByIds(supabase, [row.inspiration_id]),
+    row.category_id != null
+      ? supabase
+          .from("inspirations")
+          .select(INSPIRATION_SELECT_COLUMNS)
+          .eq("category_id", row.category_id)
+          .in("status", [...ACTIVE_INSPIRATION_STATUSES])
+          .neq("inspiration_id", row.inspiration_id)
+          .order("inspiration_id", { ascending: true })
+          .limit(4)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (relatedRes.error) {
+    throw mapDatabaseError(relatedRes.error, "Failed to load related inspirations.");
+  }
+
+  const relatedRows = (relatedRes.data ?? []) as DbInspirationRecord[];
+  const relatedGalleryMap = await fetchInspirationGalleryByIds(
+    supabase,
+    relatedRows.map((r) => r.inspiration_id)
+  );
+
+  const categoryInfo = category
+    ? {
+        category_id: category.category_id,
+        category_name: category.category_name,
+        slug: category.slug,
+      }
+    : null;
+
+  return {
+    item: {
+      ...(row as DbInspirationRecord),
+      category: categoryInfo,
+      gallery: galleryMap.get(row.inspiration_id) ?? [],
+    },
+    related: relatedRows.map((rel) => ({
+      ...rel,
+      category: categoryInfo,
+      gallery: relatedGalleryMap.get(rel.inspiration_id) ?? [],
+    })),
+  };
+}
+
 export async function listPublicCmsResource(
   supabase: SupabaseClient<Database>,
   resource: CmsPublicResource,
-  options: { page?: number; limit?: number; slug?: string }
+  options: PublicCmsListOptions
 ) {
   const { page, limit, from, to } = normalizePagination(options);
 
@@ -101,18 +356,104 @@ export async function listPublicCmsResource(
       return { items: data ?? [], meta: buildPaginationMeta(page, limit, count ?? data?.length ?? 0) };
     }
 
+    case "inspiration-categories": {
+      const items = await listPublicInspirationCategories(supabase);
+      return {
+        items,
+        meta: buildPaginationMeta(1, Math.max(items.length, 1), items.length),
+      };
+    }
+
     case "inspirations": {
-      const { data, error, count } = await supabase
+      const categories = await fetchActiveInspirationCategories(supabase);
+      const categoryById = new Map(categories.map((cat) => [cat.category_id, cat]));
+
+      let resolvedCategoryId: number | null = options.categoryId ?? null;
+      if (resolvedCategoryId == null && options.category && options.category.toLowerCase() !== "all") {
+        const targetDbSlug = resolveDbCategorySlug(options.category);
+        const matchedCategory = categories.find(
+          (cat) =>
+            cat.slug.toLowerCase() === targetDbSlug ||
+            resolveRouteCategorySlug(cat.slug) === options.category!.trim().toLowerCase()
+        );
+        if (!matchedCategory) {
+          return { items: [], meta: buildPaginationMeta(page, limit, 0) };
+        }
+        resolvedCategoryId = matchedCategory.category_id;
+      }
+
+      let slugInspirationId: number | null = null;
+      if (options.slug) {
+        slugInspirationId = extractInspirationIdFromSlug(options.slug);
+        if (!slugInspirationId) {
+          return { items: [], meta: buildPaginationMeta(page, limit, 0) };
+        }
+      }
+
+      let query = supabase
         .from("inspirations")
-        .select(
-          "inspiration_id, category_id, title, description, image_url, video_url, status, created_at, updated_at",
-          { count: "exact" }
-        )
-        .in("status", ["Active", "Published"])
-        .order("created_at", { ascending: false })
+        .select(INSPIRATION_SELECT_COLUMNS, { count: "exact" })
+        .in("status", [...ACTIVE_INSPIRATION_STATUSES]);
+
+      if (resolvedCategoryId != null) {
+        query = query.eq("category_id", resolvedCategoryId);
+      }
+
+      if (slugInspirationId != null) {
+        query = query.eq("inspiration_id", slugInspirationId);
+      }
+
+      if (options.subTradition && options.subTradition.trim().toLowerCase() !== "all") {
+        const rawSub = resolveSubTraditionQueryValue(options.subTradition);
+        query = query.ilike("description", rawSub);
+      }
+
+      if (options.q?.trim()) {
+        const safeQ = sanitizePostgrestFilterTerm(options.q);
+        if (safeQ) {
+          const matchingSubKeys = findMatchingSubTraditionKeys(safeQ);
+          const orClauses = [
+            `title.ilike.%${safeQ}%`,
+            `description.ilike.%${safeQ}%`,
+            ...matchingSubKeys.map((key) => `description.eq.${key}`),
+          ];
+          query = query.or(orClauses.join(","));
+        }
+      }
+
+      const { data, error, count } = await query
+        .order("inspiration_id", { ascending: true })
         .range(from, to);
       if (error) throw mapDatabaseError(error, "Failed to list inspirations.");
-      return { items: data ?? [], meta: buildPaginationMeta(page, limit, count ?? data?.length ?? 0) };
+
+      const rows = (data ?? []) as DbInspirationRecord[];
+      const shouldLoadGallery = Boolean(options.includeGallery || options.slug);
+      const galleryMap = shouldLoadGallery
+        ? await fetchInspirationGalleryByIds(
+            supabase,
+            rows.map((r) => r.inspiration_id)
+          )
+        : null;
+
+      const enriched: DbInspirationRecord[] = rows.map((row) => {
+        const cat = row.category_id != null ? categoryById.get(row.category_id) : undefined;
+        return {
+          ...row,
+          category: cat
+            ? {
+                category_id: cat.category_id,
+                category_name: cat.category_name,
+                slug: cat.slug,
+              }
+            : null,
+          ...(galleryMap ? { gallery: galleryMap.get(row.inspiration_id) ?? [] } : {}),
+        };
+      });
+
+      return {
+        items: enriched,
+        meta: buildPaginationMeta(page, limit, count ?? enriched.length),
+      };
     }
 
     case "real-weddings": {

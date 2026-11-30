@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ChevronRight, ChevronLeft, Sparkles, Palette, Scissors, IndianRupee, Tag, CheckCircle2, UserCheck } from "lucide-react";
 import { InspirationDetailItem } from "@/types/inspiration-types";
 import { InspirationSubcategoryCard } from "./InspirationSubcategoryCard";
+import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
 import { layout } from "@/styles";
 
 
@@ -35,6 +36,7 @@ export function InspirationDetailPageClient({ item, relatedItems }: InspirationD
           alt={item.title}
           fill
           priority
+          unoptimized={isPreOptimizedR2Image(item.heroImage)}
           sizes="100vw"
           quality={85}
           className="object-cover opacity-60"
@@ -44,7 +46,7 @@ export function InspirationDetailPageClient({ item, relatedItems }: InspirationD
         <div className="absolute inset-0 flex flex-col justify-end pb-12 md:pb-24">
           <div className={`${layout.maxWidth} px-4 sm:px-6 w-full`}>
             <span className="text-[10px] sm:text-xs font-black uppercase text-[#C8A165] tracking-[0.3em] mb-4 block">
-              {item.categoryName} • {item.subCategory}
+              {item.categoryName}
             </span>
             <h1 className="font-serif text-4xl md:text-6xl text-white mb-6 leading-tight">
               {item.title}
@@ -137,20 +139,33 @@ export function InspirationDetailPageClient({ item, relatedItems }: InspirationD
                 <h2 className="font-serif text-3xl text-neutral-900 mb-8 flex items-center justify-between">
                   Inspiration Album
                   <span className="text-sm font-sans font-medium text-neutral-500 uppercase tracking-widest">
-                    {item.gallery.length} Photos
+                    {item.gallery.length} {item.gallery.length === 1 ? "Photo" : "Photos"}
                   </span>
                 </h2>
                 
-                <div className="columns-1 sm:columns-2 md:columns-3 gap-4 space-y-4">
+                <div
+                  className={
+                    item.gallery.length === 1
+                      ? "grid grid-cols-1 gap-4"
+                      : item.gallery.length === 2
+                        ? "grid grid-cols-1 sm:grid-cols-2 gap-4"
+                        : "columns-1 sm:columns-2 md:columns-3 gap-4 space-y-4"
+                  }
+                >
                   {item.gallery.map((img, index) => (
-                    <div key={index} className="break-inside-avoid relative rounded-xl overflow-hidden group">
+                    <div key={`${img}-${index}`} className="break-inside-avoid relative rounded-xl overflow-hidden group">
                       <Image
                         src={img}
                         alt={`${item.title} inspiration photo ${index + 1}`}
-                        width={600}
-                        height={800}
-                        quality={75}
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        width={800}
+                        height={1000}
+                        unoptimized={isPreOptimizedR2Image(img)}
+                        quality={80}
+                        sizes={
+                          item.gallery.length === 1
+                            ? "(max-width: 1024px) 100vw, 760px"
+                            : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        }
                         className="w-full h-auto object-cover transition-transform duration-700 group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors duration-300" />

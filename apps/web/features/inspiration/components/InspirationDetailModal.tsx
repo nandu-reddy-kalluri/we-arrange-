@@ -1,17 +1,32 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Heart, Share2, MapPin, Palette } from "lucide-react";
+import { X, Share2, Sparkles, Tag, Check } from "lucide-react";
 import Image from "next/image";
-import { InspirationItem } from "@/mock-data/inspiration";
+import Link from "next/link";
+import type { InspirationCardItem } from "@/types/inspiration-types";
+import { isPreOptimizedR2Image } from "@/services/cms/inspirationAdapter";
 
 interface InspirationDetailModalProps {
-  item: InspirationItem | null;
+  item: InspirationCardItem | null;
   onClose: () => void;
 }
 
 export function InspirationDetailModal({ item, onClose }: InspirationDetailModalProps) {
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [copied, setCopied] = useState(false);
+
+  const gallery = useMemo(() => {
+    if (!item) return [];
+    return item.gallery && item.gallery.length > 0 ? item.gallery : [item.imageUrl];
+  }, [item]);
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setCopied(false);
+  }, [item?.id]);
+
   // Prevent body scroll and add Escape key listener when open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -25,7 +40,7 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     }
-    
+
     return () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
@@ -33,6 +48,27 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
   }, [item, onClose]);
 
   if (!item) return null;
+
+  const activeImage = gallery[activeImageIndex] ?? item.imageUrl;
+  const detailHref = `/inspiration/${item.category}/${item.slug}`;
+  const tags = Array.from(
+    new Set([item.categoryName, item.subTraditionLabel].filter(Boolean))
+  );
+
+  const handleShare = async () => {
+    try {
+      const shareUrl = `${window.location.origin}${detailHref}`;
+      if (navigator.share) {
+        await navigator.share({ title: item.title, url: shareUrl });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch {
+      // Ignore cancelled share sheets
+    }
+  };
 
   return (
     <AnimatePresence>
@@ -46,10 +82,8 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
             className="absolute inset-0 bg-black/60 backdrop-blur-sm cursor-pointer hidden md:block"
             onClick={onClose}
           />
-          
-          {/* ============================================================== */}
+
           {/* DESKTOP MODAL LAYOUT */}
-          {/* ============================================================== */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -59,27 +93,58 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
             onClick={(e) => e.stopPropagation()}
           >
             <button
+              type="button"
               onClick={onClose}
-              className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-white border-gray-200 flex items-center justify-center text-neutral-900 hover:bg-neutral-100 transition-colors shadow-sm cursor-pointer"
+              aria-label="Close inspiration modal"
+              className="absolute top-4 right-4 z-20 w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center text-neutral-900 hover:bg-neutral-100 transition-colors shadow-sm cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             {/* Left Image Section */}
-            <div className="w-[55%] relative bg-neutral-100 shrink-0">
-              <Image
-                src={item.imageUrl}
-                alt={item.title}
-                fill
-                sizes="(max-width: 1024px) 100vw, 55vw"
-                quality={85}
-                className="object-cover"
-              />
-              <div className="absolute top-4 left-4 flex gap-2">
-                <span className="bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-[#8B263E] shadow-sm">
-                  {item.category.replace("-", " ")}
-                </span>
+            <div className="w-[55%] relative bg-neutral-100 shrink-0 min-h-[480px] flex flex-col">
+              <div className="relative flex-1 min-h-[420px]">
+                <Image
+                  src={activeImage}
+                  alt={item.title}
+                  fill
+                  unoptimized={isPreOptimizedR2Image(activeImage)}
+                  sizes="(max-width: 1024px) 100vw, 55vw"
+                  quality={85}
+                  className="object-cover"
+                />
+                <div className="absolute top-4 left-4 flex gap-2">
+                  <span className="bg-white/90 backdrop-blur-md px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-[#8B263E] shadow-sm">
+                    {item.categoryName}
+                  </span>
+                </div>
               </div>
+
+              {gallery.length > 1 && (
+                <div className="flex items-center gap-2 p-3 bg-neutral-950/90 overflow-x-auto">
+                  {gallery.map((url, idx) => (
+                    <button
+                      key={`${url}-${idx}`}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      className={`relative w-14 h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
+                        idx === activeImageIndex
+                          ? "border-[#C8A165] opacity-100"
+                          : "border-transparent opacity-60 hover:opacity-100"
+                      }`}
+                    >
+                      <Image
+                        src={url}
+                        alt={`${item.title} photo ${idx + 1}`}
+                        fill
+                        unoptimized={isPreOptimizedR2Image(url)}
+                        sizes="56px"
+                        className="object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Right Details Section */}
@@ -88,7 +153,7 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
                 <h2 className="font-serif text-3xl font-bold text-neutral-900 leading-tight mb-4">
                   {item.title}
                 </h2>
-                
+
                 <p className="text-sm text-neutral-600 leading-relaxed mb-8">
                   {item.description}
                 </p>
@@ -96,27 +161,36 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
                 {/* Details Grid */}
                 <div className="grid grid-cols-2 gap-y-6 gap-x-4 mb-8">
                   <div className="flex flex-col gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Theme</span>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+                      Collection
+                    </span>
                     <span className="text-sm font-semibold text-neutral-800 flex items-center gap-1.5">
-                      <Palette className="w-4 h-4 text-[#C8A165]" />
-                      Classic Elegance
+                      <Tag className="w-4 h-4 text-[#C8A165] shrink-0" />
+                      {item.categoryName}
                     </span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Location</span>
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+                      Tradition
+                    </span>
                     <span className="text-sm font-semibold text-neutral-800 flex items-center gap-1.5">
-                      <MapPin className="w-4 h-4 text-[#C8A165]" />
-                      Hyderabad
+                      <Sparkles className="w-4 h-4 text-[#C8A165] shrink-0" />
+                      {item.subTraditionLabel}
                     </span>
                   </div>
                 </div>
 
-                {/* Optional Tag List */}
+                {/* Tags */}
                 <div className="mb-8">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400 block mb-3">Tags & Styles</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400 block mb-3">
+                    Tags & Styles
+                  </span>
                   <div className="flex flex-wrap gap-2">
-                    {["Luxury", "Floral Decor", "Mandap", "Pastel Shades", "Traditional"].map((tag) => (
-                      <span key={tag} className="px-3 py-1.5 bg-white border border-[#C8A165]/30 rounded-full text-[11px] font-semibold text-[#8B263E]">
+                    {tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="px-3 py-1.5 bg-white border border-[#C8A165]/30 rounded-full text-[11px] font-semibold text-[#8B263E]"
+                      >
                         {tag}
                       </span>
                     ))}
@@ -125,23 +199,26 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
               </div>
 
               {/* Actions Footer */}
-              <div className="pt-6 border-t border-[#E8D8BC]/50 flex gap-4 mt-auto">
-                <button className="flex-1 bg-[#8B263E] text-white py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md cursor-pointer">
+              <div className="pt-6 border-t border-[#E8D8BC]/50 flex gap-3 mt-auto">
+                <Link
+                  href="/vendors"
+                  className="flex-1 bg-[#8B263E] text-white py-3.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md flex items-center justify-center"
+                >
                   View Related Vendors
-                </button>
-                <button className="w-12 h-12 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-neutral-600 hover:text-[#8B263E] hover:border-[#8B263E] transition-colors cursor-pointer">
-                  <Heart className="w-5 h-5" />
-                </button>
-                <button className="w-12 h-12 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-neutral-600 hover:text-[#8B263E] hover:border-[#8B263E] transition-colors cursor-pointer">
-                  <Share2 className="w-5 h-5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="Share inspiration link"
+                  className="w-12 h-12 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-neutral-600 hover:text-[#8B263E] hover:border-[#8B263E] transition-colors cursor-pointer shrink-0"
+                >
+                  {copied ? <Check className="w-5 h-5 text-emerald-600" /> : <Share2 className="w-5 h-5" />}
                 </button>
               </div>
             </div>
           </motion.div>
 
-          {/* ============================================================== */}
           {/* MOBILE FULL-SCREEN DOCUMENT FLOW LAYOUT */}
-          {/* ============================================================== */}
           <motion.div
             initial={{ opacity: 0, y: "100%" }}
             animate={{ opacity: 1, y: 0 }}
@@ -151,9 +228,13 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
           >
             {/* 1. Header (Sticky) */}
             <div className="sticky top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 py-3 flex items-center justify-between safe-area-top">
-              <span className="text-xs font-bold uppercase tracking-widest text-neutral-800">Inspiration</span>
+              <span className="text-xs font-bold uppercase tracking-widest text-neutral-800">
+                {item.categoryName}
+              </span>
               <button
+                type="button"
                 onClick={onClose}
+                aria-label="Close inspiration modal"
                 className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-neutral-600"
               >
                 <X className="w-4 h-4" />
@@ -163,82 +244,97 @@ export function InspirationDetailModal({ item, onClose }: InspirationDetailModal
             {/* 2. Image (Stable container) */}
             <div className="relative w-full aspect-[4/3] bg-neutral-100 shrink-0">
               <Image
-                src={item.imageUrl}
+                src={activeImage}
                 alt={item.title}
                 fill
-                sizes="(max-width: 1024px) 100vw, 55vw"
+                unoptimized={isPreOptimizedR2Image(activeImage)}
+                sizes="100vw"
                 quality={85}
                 className="object-cover"
               />
             </div>
 
+            {gallery.length > 1 && (
+              <div className="flex items-center gap-2 px-4 py-3 bg-neutral-50 border-b border-gray-100 overflow-x-auto">
+                {gallery.map((url, idx) => (
+                  <button
+                    key={`${url}-${idx}`}
+                    type="button"
+                    onClick={() => setActiveImageIndex(idx)}
+                    className={`relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border-2 ${
+                      idx === activeImageIndex ? "border-[#8B263E]" : "border-transparent opacity-70"
+                    }`}
+                  >
+                    <Image
+                      src={url}
+                      alt={`${item.title} photo ${idx + 1}`}
+                      fill
+                      unoptimized={isPreOptimizedR2Image(url)}
+                      sizes="48px"
+                      className="object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* 3. Content Flow */}
             <div className="p-5 flex flex-col gap-5">
-              {/* Category */}
               <div className="inline-block self-start bg-[#FAF5ED] border border-[#E8D8BC] px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest text-[#8B263E]">
-                {item.category.replace("-", " ")}
+                {item.categoryName}
               </div>
 
-              {/* Title */}
               <h2 className="font-serif text-2xl font-bold text-neutral-900 leading-tight">
                 {item.title}
               </h2>
 
-              {/* Description */}
-              <p className="text-sm text-neutral-600 leading-relaxed">
-                {item.description}
-              </p>
+              <p className="text-sm text-neutral-600 leading-relaxed">{item.description}</p>
 
-              {/* Theme & Location */}
               <div className="grid grid-cols-2 gap-4 py-4 border-y border-gray-100">
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Theme</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+                    Collection
+                  </span>
                   <span className="text-sm font-semibold text-neutral-800 flex items-center gap-1.5">
-                    <Palette className="w-4 h-4 text-[#C8A165]" />
-                    Classic Elegance
+                    <Tag className="w-4 h-4 text-[#C8A165] shrink-0" />
+                    {item.categoryName}
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">Location</span>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+                    Tradition
+                  </span>
                   <span className="text-sm font-semibold text-neutral-800 flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-[#C8A165]" />
-                    Hyderabad
+                    <Sparkles className="w-4 h-4 text-[#C8A165] shrink-0" />
+                    {item.subTraditionLabel}
                   </span>
                 </div>
               </div>
 
-              {/* Tags */}
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400 block mb-2">Tags & Styles</span>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-neutral-400 block mb-2">
+                  Tags & Styles
+                </span>
                 <div className="flex flex-wrap gap-2">
-                  {["Luxury", "Floral Decor", "Mandap", "Pastel Shades", "Traditional"].map((tag) => (
-                    <span key={tag} className="px-3 py-1.5 bg-[#FAF7F2] border border-[#E8D8BC]/50 rounded-full text-[11px] font-bold text-[#8B263E]">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-3 py-1.5 bg-[#FAF7F2] border border-[#E8D8BC]/50 rounded-full text-[11px] font-bold text-[#8B263E]"
+                    >
                       {tag}
                     </span>
                   ))}
                 </div>
               </div>
 
-              {/* CTAs */}
-              <div className="flex flex-col gap-3 pt-2">
-                <button className="w-full bg-[#8B263E] text-white py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md">
+              <div className="flex flex-col gap-3 pt-2 pb-10">
+                <Link
+                  href="/vendors"
+                  className="w-full bg-[#8B263E] text-white py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider hover:bg-[#6e1c2f] transition-colors shadow-md text-center"
+                >
                   View Related Vendors
-                </button>
-                <button className="w-full bg-white border border-[#C5A880] text-[#C5A880] py-3.5 rounded-xl text-xs font-bold uppercase tracking-wider">
-                  Start Planning
-                </button>
+                </Link>
               </div>
-
-              {/* Socials / Actions */}
-              <div className="flex items-center justify-center gap-4 pt-4 pb-12">
-                <button className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center text-neutral-600 hover:text-[#8B263E] transition-colors">
-                  <Heart className="w-5 h-5" />
-                </button>
-                <button className="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center text-neutral-600 hover:text-[#8B263E] transition-colors">
-                  <Share2 className="w-5 h-5" />
-                </button>
-              </div>
-
             </div>
           </motion.div>
         </div>

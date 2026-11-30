@@ -12,7 +12,6 @@ import VendorSection from "@/features/home/components/VendorSection";
 import { MobileQuickSearchChips } from "@/features/home/components/MobileQuickSearchChips";
 import { TrustStrip } from "@/features/home/components/TrustStrip";
 import { ClientScrollRail } from "@/components/layout/ClientScrollRail";
-import { FloatingConciergeButton } from "@/components/layout/FloatingConciergeButton";
 import { MobileHomeExperience } from "@/features/home/components/MobileHomeExperience";
 
 const ConciergeJourney = nextDynamic(() => import("@/features/home/components/ConciergeJourney").then((m) => m.ConciergeJourney));
@@ -258,7 +257,6 @@ export default async function HomePage() {
 
       {/* --- SHARED SECTIONS (Eliminates DOM Duplication FE-001) --- */}
       <CelebrateSection venues={heroVenues} vendors={featuredVendors} />
-      <FloatingConciergeButton />
     </main>
   );
 }

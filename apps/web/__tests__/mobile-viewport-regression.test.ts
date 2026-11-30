@@ -31,38 +31,17 @@ describe("Mobile Safari & Chrome Viewport Regression & Safe-Area Suite", () => {
     expect(vendorContent).toContain("env(safe-area-inset-bottom");
   });
 
-  it("verifies FloatingConciergeButton positions above mobile sticky consultation bar and respects safe area", () => {
-    const buttonPath = path.resolve(
-      process.cwd(),
-      "apps/web/components/layout/FloatingConciergeButton.tsx"
-    );
-    const content = fs.readFileSync(buttonPath, "utf8");
-
-    // Must calculate height above bottom bar including safe area inset
-    expect(content).toContain("env(safe-area-inset-bottom");
-    // Must satisfy minimum 44px touch target (w-11 = 44px)
-    expect(content).toMatch(/w-11|w-12/);
-    expect(content).toMatch(/h-11|h-12/);
-  });
-
   it("verifies z-index stacking order prevents mobile UI control clipping", () => {
     const venueClientPath = path.resolve(
       process.cwd(),
       "apps/web/app/(public)/venues/[slug]/VenueDetailsClient.tsx"
     );
-    const buttonPath = path.resolve(
-      process.cwd(),
-      "apps/web/components/layout/FloatingConciergeButton.tsx"
-    );
 
     const venueContent = fs.readFileSync(venueClientPath, "utf8");
-    const buttonContent = fs.readFileSync(buttonPath, "utf8");
 
     // Stacking tier:
-    // Floating Concierge: z-30
     // Sticky bottom bar: z-40
     // Fullscreen lightbox/modals: z-[200]
-    expect(buttonContent).toContain("z-30");
     expect(venueContent).toContain("z-40");
     expect(venueContent).toContain("z-[200]");
   });

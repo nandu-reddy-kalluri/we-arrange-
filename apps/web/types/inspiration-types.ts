@@ -3,6 +3,42 @@ export interface ColorSwatch {
   hex: string;
 }
 
+export interface InspirationCategorySummary {
+  categoryId: number;
+  name: string;
+  dbSlug: string;
+  routeSlug: string;
+  eyebrow: string;
+  subtitle: string;
+  description: string;
+  count: number;
+  coverImage: string;
+  subTraditions: string[];
+}
+
+export interface InspirationCardItem {
+  id: string;
+  inspirationId: number;
+  title: string;
+  description: string;
+  imageUrl: string;
+  slug: string;
+  category: string;
+  categoryName: string;
+  dbCategorySlug: string;
+  subTradition: string | null;
+  subTraditionLabel: string;
+  gallery: string[];
+  videoUrl?: string | null;
+}
+
+export interface InspirationOtherCategoryLink {
+  title: string;
+  link: string;
+  img: string;
+  count?: number;
+}
+
 export interface InspirationDetailItem {
   id: string;
   slug: string;
